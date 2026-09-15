@@ -1,0 +1,6 @@
+.DS_Store
+build/
+*.app/
+
+# Local preference backups may contain personal auth/device identifiers
+*-defaults-backup-*.plist
