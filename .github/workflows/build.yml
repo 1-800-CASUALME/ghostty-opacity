@@ -1,0 +1,42 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          swiftc --version
+
+      - name: Build the app
+        # Ad hoc signing: CI has no persistent certificate and must not touch a keychain.
+        run: ./build.sh --adhoc --dest "$RUNNER_TEMP/out"
+
+      - name: Check the bundle
+        run: |
+          APP="$RUNNER_TEMP/out/Ghostty Opacity.app"
+          plutil -lint "$APP/Contents/Info.plist"
+          test -x "$APP/Contents/MacOS/ghostty-opacity"
+          test -s "$APP/Contents/Resources/AppIcon.icns"
+          codesign --verify --strict --verbose=2 "$APP"
+          # Built for the same floor as LSMinimumSystemVersion (macOS 13).
+          vtool -show-build "$APP/Contents/MacOS/ghostty-opacity" | grep -q "minos 13.0"
+          echo "Version $(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
+
+      - name: Type-check the icon script
+        run: swiftc -typecheck scripts/make-icon.swift
