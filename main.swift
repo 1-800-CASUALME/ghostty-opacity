@@ -18,6 +18,11 @@ let configPath: URL = FileManager.default
 /// The one name the app uses for itself, on screen and in the menu bar.
 let appName = "Ghostty Opacity"
 
+/// True when Homebrew's `brew services` started the app. launchd then starts
+/// it at every login (and after upgrades), so the in-app switch steps aside.
+let startedByBrewServices =
+    ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"]?.hasPrefix("homebrew.mxcl.") == true
+
 final class GhosttyConfig: ObservableObject {
     @Published var opacity: Double = 1.0
     @Published var blurEnabled: Bool = false
@@ -195,18 +200,23 @@ struct LabeledSlider: View {
 }
 
 /// A setting that is on or off: name on the left, system switch on the right,
-/// lined up with the slider values above it.
+/// lined up with the slider values above it. VoiceOver reads it as one
+/// control: "Background Blur, on, switch".
 struct SwitchRow: View {
     let title: String
     @Binding var isOn: Bool
 
     var body: some View {
-        Toggle(isOn: $isOn) {
+        HStack {
             Text(title)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            Spacer()
+            Toggle(title, isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .accessibilityLabel(title)
         }
-        .toggleStyle(.switch)
-        .controlSize(.small)
     }
 }
 
@@ -288,25 +298,35 @@ struct SettingsView: View {
 
             Divider()
 
-            SwitchRow(
-                title: "Launch at Login",
-                isOn: Binding(
-                    get: { launchAtLogin },
-                    set: { newValue in
-                        do {
-                            if newValue {
-                                try SMAppService.mainApp.register()
-                            } else {
-                                try SMAppService.mainApp.unregister()
+            if startedByBrewServices {
+                HStack {
+                    Text("Launch at Login")
+                    Spacer()
+                    Text("brew services")
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                SwitchRow(
+                    title: "Launch at Login",
+                    isOn: Binding(
+                        get: { launchAtLogin },
+                        set: { newValue in
+                            do {
+                                if newValue {
+                                    try SMAppService.mainApp.register()
+                                } else {
+                                    try SMAppService.mainApp.unregister()
+                                }
+                            } catch {
+                                NSLog("ghostty-opacity: login item error: \(error)")
                             }
-                        } catch {
-                            NSLog("ghostty-opacity: login item error: \(error)")
+                            // Show what actually happened, not what was asked for.
+                            launchAtLogin = (SMAppService.mainApp.status == .enabled)
                         }
-                        // Show what actually happened, not what was asked for.
-                        launchAtLogin = (SMAppService.mainApp.status == .enabled)
-                    }
+                    )
                 )
-            )
+            }
 
             Divider()
 
@@ -328,9 +348,24 @@ struct SettingsView: View {
 struct GhosttyOpacityApp: App {
     @StateObject private var config = GhosttyConfig()
 
+    init() {
+        // One copy at a time. If another is already running (say a Homebrew
+        // install and a hand-built one both start at login), this one leaves.
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id)
+               .contains(where: { $0.processIdentifier != getpid() }) {
+            exit(0)
+        }
+    }
+
     var body: some Scene {
-        MenuBarExtra(appName, systemImage: "circle.lefthalf.filled") {
+        MenuBarExtra {
             SettingsView(config: config)
+        } label: {
+            // Without the explicit label, VoiceOver reads the symbol's
+            // file name ("circle.lefthalf.filled") for the menu bar item.
+            Image(systemName: "circle.lefthalf.filled")
+                .accessibilityLabel(appName)
         }
         .menuBarExtraStyle(.window)
     }

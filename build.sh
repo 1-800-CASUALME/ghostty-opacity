@@ -77,8 +77,19 @@ else
     codesign --force --sign "$CERT_NAME" "$BUNDLE"
 fi
 
+APP_PATH="$DEST_DIR/$APP_NAME.app"
+# Note a copy already running from this path, to restart it on the new build.
+RUNNING_PIDS="$(pgrep -f "^$APP_PATH/Contents/MacOS/" || true)"
+
 mkdir -p "$DEST_DIR"
-rm -rf "$DEST_DIR/$APP_NAME.app"
+rm -rf "$APP_PATH"
 mv "$BUNDLE" "$DEST_DIR/"
 
-echo "Built and installed: $DEST_DIR/$APP_NAME.app"
+echo "Built and installed: $APP_PATH"
+
+if [ -n "$RUNNING_PIDS" ]; then
+    echo "Restarting the running copy..."
+    kill $RUNNING_PIDS 2>/dev/null || true
+    for _ in $(seq 25); do kill -0 $RUNNING_PIDS 2>/dev/null || break; sleep 0.2; done
+    open "$APP_PATH"
+fi
