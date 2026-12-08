@@ -20,8 +20,11 @@ let appName = "Ghostty Opacity"
 
 /// True when Homebrew's `brew services` started the app. launchd then starts
 /// it at every login (and after upgrades), so the in-app switch steps aside.
-let startedByBrewServices =
-    ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"]?.hasPrefix("homebrew.mxcl.") == true
+/// The job label is "sh.brew.<formula>" (Homebrew 7) or "homebrew.mxcl.<formula>" (older).
+let startedByBrewServices: Bool = {
+    let label = ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] ?? ""
+    return label.hasPrefix("sh.brew.") || label.hasPrefix("homebrew.mxcl.")
+}()
 
 final class GhosttyConfig: ObservableObject {
     @Published var opacity: Double = 1.0
