@@ -15,10 +15,23 @@ let configPath: URL = FileManager.default
     .homeDirectoryForCurrentUser
     .appendingPathComponent(".config/ghostty/config")
 
+/// The one name the app uses for itself, on screen and in the menu bar.
+let appName = "Ghostty Opacity"
+
+/// True when Homebrew's `brew services` started the app. launchd then starts
+/// it at every login (and after upgrades), so the in-app switch steps aside.
+/// The job label is "sh.brew.<formula>" (Homebrew 7) or "homebrew.mxcl.<formula>" (older).
+let startedByBrewServices: Bool = {
+    let label = ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] ?? ""
+    return label.hasPrefix("sh.brew.") || label.hasPrefix("homebrew.mxcl.")
+}()
+
 final class GhosttyConfig: ObservableObject {
     @Published var opacity: Double = 1.0
     @Published var blurEnabled: Bool = false
     @Published var blurIntensity: Double = 20
+    /// True while the last attempt to write the config failed.
+    @Published var saveFailed = false
 
     private var saveWorkItem: DispatchWorkItem?
 
@@ -100,9 +113,11 @@ final class GhosttyConfig: ObservableObject {
             )
             try lines.joined(separator: "\n").write(to: configPath, atomically: true, encoding: .utf8)
         } catch {
-            NSLog("GhosttyOpacity: failed to write config: \(error)")
+            NSLog("ghostty-opacity: failed to write config: \(error)")
+            saveFailed = true
             return
         }
+        saveFailed = false
 
         reloadGhostty()
     }
@@ -132,6 +147,82 @@ final class GhosttyConfig: ObservableObject {
     }
 }
 
+/// A tinted note at the top of the panel, used for anything that needs the user.
+struct Banner<Actions: View>: View {
+    let title: String
+    let message: String
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption).bold()
+            Text(message)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            actions
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.yellow.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+extension Banner where Actions == EmptyView {
+    init(title: String, message: String) {
+        self.init(title: title, message: message) { EmptyView() }
+    }
+}
+
+/// A slider with its name on the left and its live value on the right.
+/// VoiceOver reads it as one control: "Opacity, 72%, slider".
+struct LabeledSlider: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let format: (Double) -> String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(format(value))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            // The slider below carries the same name and value for VoiceOver.
+            .accessibilityHidden(true)
+
+            Slider(value: $value, in: range)
+                .accessibilityLabel(title)
+                .accessibilityValue(format(value))
+        }
+    }
+}
+
+/// A setting that is on or off: name on the left, system switch on the right,
+/// lined up with the slider values above it. VoiceOver reads it as one
+/// control: "Background Blur, on, switch".
+struct SwitchRow: View {
+    let title: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack {
+            Text(title)
+                .accessibilityHidden(true)
+            Spacer()
+            Toggle(title, isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .accessibilityLabel(title)
+        }
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var config: GhosttyConfig
     @State private var launchAtLogin = (SMAppService.mainApp.status == .enabled)
@@ -139,45 +230,55 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Ghostty & cmux").font(.headline)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(appName)
+                    .font(.headline)
+                Text("Applies to Ghostty and cmux.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
 
             if !accessibilityGranted {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Accessibility permission needed")
-                        .font(.caption).bold()
-                    Text("So changes can apply live in both apps without switching windows.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                Banner(
+                    title: "Accessibility permission needed",
+                    message: "So changes can apply live in both apps without switching windows."
+                ) {
                     Button("Open System Settings") {
                         let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
                         _ = AXIsProcessTrustedWithOptions(opts)
                     }
                     .font(.caption)
                 }
-                .padding(8)
-                .background(Color.yellow.opacity(0.15))
-                .cornerRadius(6)
+                .task {
+                    // Notice the grant while the panel is open, not only on the next open.
+                    while !Task.isCancelled && !AXIsProcessTrusted() {
+                        try? await Task.sleep(for: .seconds(2))
+                    }
+                    if !Task.isCancelled { accessibilityGranted = true }
+                }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Opacity")
-                    Spacer()
-                    Text("\(Int(config.opacity * 100))%")
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                Slider(
-                    value: Binding(
-                        get: { config.opacity },
-                        set: { config.opacity = $0; config.scheduleSave() }
-                    ),
-                    in: 0.15...1.0
+            if config.saveFailed {
+                Banner(
+                    title: "Couldn't save changes",
+                    message: "Check that ~/.config/ghostty/config can be written."
                 )
             }
 
-            Toggle(
-                "Background Blur",
+            LabeledSlider(
+                title: "Opacity",
+                value: Binding(
+                    get: { config.opacity },
+                    set: { config.opacity = $0; config.scheduleSave() }
+                ),
+                range: 0.15...1.0,
+                format: { $0.formatted(.percent.precision(.fractionLength(0))) }
+            )
+
+            SwitchRow(
+                title: "Background Blur",
                 isOn: Binding(
                     get: { config.blurEnabled },
                     set: { config.blurEnabled = $0; config.save() }
@@ -185,56 +286,63 @@ struct SettingsView: View {
             )
 
             if config.blurEnabled {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("Blur Intensity")
-                        Spacer()
-                        Text("\(Int(config.blurIntensity))")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                    Slider(
-                        value: Binding(
-                            get: { config.blurIntensity },
-                            set: { config.blurIntensity = $0; config.scheduleSave() }
-                        ),
-                        in: 1...40,
-                        step: 1
-                    )
-                }
+                LabeledSlider(
+                    title: "Blur Intensity",
+                    value: Binding(
+                        get: { config.blurIntensity },
+                        // Whole numbers only. Rounding here rather than using a
+                        // stepped slider avoids a row of 40 tick marks.
+                        set: { config.blurIntensity = $0.rounded(); config.scheduleSave() }
+                    ),
+                    range: 1...40,
+                    format: { Int($0).formatted() }
+                )
             }
 
             Divider()
 
-            Toggle(
-                "Launch at Login",
-                isOn: Binding(
-                    get: { launchAtLogin },
-                    set: { newValue in
-                        launchAtLogin = newValue
-                        do {
-                            if newValue {
-                                try SMAppService.mainApp.register()
-                            } else {
-                                try SMAppService.mainApp.unregister()
+            if startedByBrewServices {
+                HStack {
+                    Text("Launch at Login")
+                    Spacer()
+                    Text("brew services")
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                SwitchRow(
+                    title: "Launch at Login",
+                    isOn: Binding(
+                        get: { launchAtLogin },
+                        set: { newValue in
+                            do {
+                                if newValue {
+                                    try SMAppService.mainApp.register()
+                                } else {
+                                    try SMAppService.mainApp.unregister()
+                                }
+                            } catch {
+                                NSLog("ghostty-opacity: login item error: \(error)")
                             }
-                        } catch {
-                            NSLog("GhosttyOpacity: login item error: \(error)")
+                            // Show what actually happened, not what was asked for.
+                            launchAtLogin = (SMAppService.mainApp.status == .enabled)
                         }
-                    }
+                    )
                 )
-            )
+            }
 
             Divider()
 
-            Button("Quit Terminal Opacity") {
+            Button("Quit \(appName)") {
                 NSApplication.shared.terminate(nil)
             }
+            .keyboardShortcut("q")
         }
         .padding(16)
         .frame(width: 260)
         .onAppear {
             accessibilityGranted = AXIsProcessTrusted()
+            launchAtLogin = (SMAppService.mainApp.status == .enabled)
         }
     }
 }
@@ -243,9 +351,24 @@ struct SettingsView: View {
 struct GhosttyOpacityApp: App {
     @StateObject private var config = GhosttyConfig()
 
+    init() {
+        // One copy at a time. If another is already running (say a Homebrew
+        // install and a hand-built one both start at login), this one leaves.
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id)
+               .contains(where: { $0.processIdentifier != getpid() }) {
+            exit(0)
+        }
+    }
+
     var body: some Scene {
-        MenuBarExtra("Ghostty Opacity", systemImage: "circle.lefthalf.filled") {
+        MenuBarExtra {
             SettingsView(config: config)
+        } label: {
+            // Without the explicit label, VoiceOver reads the symbol's
+            // file name ("circle.lefthalf.filled") for the menu bar item.
+            Image(systemName: "circle.lefthalf.filled")
+                .accessibilityLabel(appName)
         }
         .menuBarExtraStyle(.window)
     }
