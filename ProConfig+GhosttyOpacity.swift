@@ -6,18 +6,18 @@ import Foundation
 // `import ProKit`: it is the same module.
 //
 // ============================================================================================
-// PASTE YOUR POLAR SANDBOX IDS HERE, one line each. Until then the app builds and runs:
-// Buy opens the wagtai storefront on sandbox.polar.sh, and no key activates.
+// Polar SANDBOX ids (wagt.ai org), filled 2026-12-10. Swap for production ids and set
+// sandbox: false before a paid release.
 // ============================================================================================
 enum PolarIDs {
     /// Catalog › Benefits › the Ghostty Opacity "License Keys" benefit (prefix GHOP). A UUID.
-    static let benefit = "00000000-0000-0000-0000-000000000000" // PLACEHOLDER
+    static let benefit = "12273947-52e2-404b-bc40-429d2ea88434"
     /// Catalog › Products › Ghostty Opacity Supporter, $4.99 one-time.
-    static let product = "PLACEHOLDER-ghostty-opacity-product-id"
+    static let product = "1951db02-3f6a-478c-a423-5c95f48cc104"
     /// Catalog › Products › the $59 bundle, which carries all four apps' benefits.
-    static let bundleProduct = "PLACEHOLDER-bundle-product-id"
+    static let bundleProduct = "cc5fbdad-4562-488b-8f8b-2fee706bf9fa"
     /// Catalog › Checkout Links › the link for the Ghostty Opacity product.
-    static let checkoutURL = "https://sandbox.polar.sh/wagtai" // PLACEHOLDER
+    static let checkoutURL = "https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_zaGSrFkZ3Yv9Li71asTw1LfER7G6LmW9KRNx63kPVXW/redirect"
 }
 
 extension ProConfig {
