@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- An optional supporter licence. **Support Ghostty Opacity…** in the panel opens a small window where you can buy a licence through Polar or paste a key. It unlocks nothing; every feature stays free. The window is ProKit's activation screen (English and Arabic), vendored at `vendor/pro-kit`.
+- `scripts/check-pro-config.sh` checks the Polar ids in `ProConfig+GhosttyOpacity.swift`, and CI runs it.
+
 ## [1.1.0] - 2026-12-09
 
 ### Added

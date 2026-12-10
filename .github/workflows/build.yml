@@ -38,5 +38,8 @@ jobs:
           vtool -show-build "$APP/Contents/MacOS/ghostty-opacity" | grep -q "minos 13.0"
           echo "Version $(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
 
+      - name: Check the Polar ids
+        run: scripts/check-pro-config.sh
+
       - name: Type-check the icon script
         run: swiftc -typecheck scripts/make-icon.swift
