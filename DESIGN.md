@@ -109,6 +109,7 @@ There is one view, `SettingsView` (`main.swift`, 135 to 240). Its parts, top to 
 | Labelled slider, Blur Intensity | 187 to 205 | Same as Opacity, with integer steps. **Hidden** while blur is off. |
 | Divider | 207, 228 | |
 | Toggle, Launch at Login | 209 to 226 | **On or off** registers or unregisters `SMAppService.mainApp`. **Error**: logged to `NSLog`, and the switch keeps the value the user chose even though registration failed. |
+| Supporter button, "Support Ghostty Opacity…" | added with the supporter licence | Default system button. Says "Supporter Licence…" once a key is active. Opens the supporter window (ProKit's `ProActivationView`, its own look and Arabic support), the app's only window. |
 | Quit button, "Quit Terminal Opacity" | 230 to 232 | Default system button. No keyboard shortcut. |
 
 Hover and pressed states are whatever AppKit draws for `Slider`, `Toggle` and `Button`. The app

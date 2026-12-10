@@ -18,6 +18,9 @@ let configPath: URL = FileManager.default
 /// The one name the app uses for itself, on screen and in the menu bar.
 let appName = "Ghostty Opacity"
 
+/// The small window that holds the supporter licence (ProKit's activation screen).
+let supporterWindowID = "supporter"
+
 /// True when Homebrew's `brew services` started the app. launchd then starts
 /// it at every login (and after upgrades), so the in-app switch steps aside.
 /// The job label is "sh.brew.<formula>" (Homebrew 7) or "homebrew.mxcl.<formula>" (older).
@@ -225,6 +228,9 @@ struct SwitchRow: View {
 
 struct SettingsView: View {
     @ObservedObject var config: GhosttyConfig
+    /// A supporter licence is active on this Mac. It unlocks nothing; it only changes a label.
+    var isSupporter = false
+    @Environment(\.openWindow) private var openWindow
     @State private var launchAtLogin = (SMAppService.mainApp.status == .enabled)
     @State private var accessibilityGranted = AXIsProcessTrusted()
 
@@ -333,6 +339,16 @@ struct SettingsView: View {
 
             Divider()
 
+            Button(isSupporter ? "Supporter Licence…" : "Support \(appName)…") {
+                openWindow(id: supporterWindowID)
+                // A menu bar app isn't frontmost, so bring the new window forward.
+                if #available(macOS 14.0, *) {
+                    NSApp.activate()
+                } else {
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            }
+
             Button("Quit \(appName)") {
                 NSApplication.shared.terminate(nil)
             }
@@ -350,6 +366,8 @@ struct SettingsView: View {
 @main
 struct GhosttyOpacityApp: App {
     @StateObject private var config = GhosttyConfig()
+    /// Reads a stored supporter key from the Keychain. No network until the window opens.
+    @StateObject private var pro = Pro(config: .ghosttyOpacity)
 
     init() {
         // One copy at a time. If another is already running (say a Homebrew
@@ -363,7 +381,7 @@ struct GhosttyOpacityApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            SettingsView(config: config)
+            SettingsView(config: config, isSupporter: pro.isActive)
         } label: {
             // Without the explicit label, VoiceOver reads the symbol's
             // file name ("circle.lefthalf.filled") for the menu bar item.
@@ -371,5 +389,11 @@ struct GhosttyOpacityApp: App {
                 .accessibilityLabel(appName)
         }
         .menuBarExtraStyle(.window)
+
+        // Opened from the panel only. Nothing in the app is locked: a key just says thanks.
+        Window("\(appName) Supporter", id: supporterWindowID) {
+            ProActivationView(pro: pro)
+        }
+        .windowResizability(.contentSize)
     }
 }

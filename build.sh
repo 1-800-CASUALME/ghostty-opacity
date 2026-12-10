@@ -44,11 +44,21 @@ mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
 cp "$SRC_DIR/Info.plist" "$BUNDLE/Contents/Info.plist"
 cp "$SRC_DIR/Resources/AppIcon.icns" "$BUNDLE/Contents/Resources/AppIcon.icns"
 
+# ProKit (the supporter licence screen) is vendored with git subtree, so a release
+# tarball carries it. It has no resource bundle and compiles straight into the app.
+PROKIT_DIR="$SRC_DIR/vendor/pro-kit/Sources/ProKit"
+if [ ! -d "$PROKIT_DIR" ]; then
+    echo "Missing $PROKIT_DIR. Check out the whole repository, vendor folder included." >&2
+    exit 1
+fi
+
 # Target the same floor as LSMinimumSystemVersion, not the macOS doing the build.
 swiftc -O -parse-as-library \
     -target "$(uname -m)-apple-macos13.0" \
     -module-cache-path "$STAGE/ModuleCache" \
     "$SRC_DIR/main.swift" \
+    "$SRC_DIR/ProConfig+GhosttyOpacity.swift" \
+    "$PROKIT_DIR"/*.swift \
     -o "$BUNDLE/Contents/MacOS/$BIN_NAME"
 
 if [ "$SIGN_MODE" = "adhoc" ]; then

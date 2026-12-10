@@ -114,11 +114,15 @@ To drop the settings the app wrote, remove the `background-opacity` and `backgro
 - `./build.sh --help` lists the build options (`--dest`, `--adhoc`).
 - `swift scripts/make-icon.swift` redraws the app icon into `Resources/AppIcon.icns` and `docs/icon.png`.
 - `scripts/render-panel.sh` redraws the panel images in `docs/`.
+- The Polar ids for the supporter licence live in `ProConfig+GhosttyOpacity.swift`. `scripts/check-pro-config.sh` checks them after a change.
+- ProKit is a `git subtree` at `vendor/pro-kit`, so release tarballs and the Homebrew formula carry it. To move to a newer ProKit: `git subtree pull --prefix=vendor/pro-kit https://github.com/1-800-CASUALME/pro-kit.git <tag> --squash`.
 - CI builds every push and pull request on `macos-latest`.
 
 ## Support
 
-Ghostty Opacity is free and open source. An optional $4.99 supporter licence, sold through [Polar](https://polar.sh), is coming later for anyone who'd like to chip in.
+Ghostty Opacity is free and open source, and nothing in it is locked. If it's useful to you, an optional $4.99 supporter licence, sold through [Polar](https://polar.sh), says thanks: click **Support Ghostty Opacity…** in the panel, then **Buy**. Paste the key you get into the same window. It works on up to 3 Macs and unlocks nothing extra, because there is nothing to unlock.
+
+The app only talks to Polar while that window is open. The licence screen comes from [ProKit](https://github.com/1-800-CASUALME/pro-kit), vendored in `vendor/pro-kit`.
 
 ## License
 
